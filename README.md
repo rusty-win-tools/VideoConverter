@@ -1,0 +1,80 @@
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Video Converter: Transcode video for playback and sharing"></p>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Video Converter</h1>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#convert-a-batch">Convert a batch</a> &middot; <a href="#compatibility-and-privacy">Privacy</a> &middot; <a href="#build-and-test">Build</a> &middot; <a href="https://github.com/rusty-win-tools/VideoConverter/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
+
+Convert local videos or extract their soundtracks using the Windows Media Transcoder. Check a source frame, codecs, dimensions, duration and size in the queue, then save new copies without replacing your originals.
+
+## Windows downloads
+
+Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+
+| Your PC | Installer | Portable |
+| --- | --- | --- |
+| Intel or AMD (x64) | [Install x64](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/VideoConverter-windows-x64.msi) | [x64 ZIP](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/VideoConverter-windows-x64.zip) |
+| Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/VideoConverter-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/VideoConverter-windows-arm64.zip) |
+
+- **Installer:** Close the app before updating. Run the MSI, then open **Rusty Video Converter** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
+- **Portable:** Extract the ZIP to a folder and run `VideoConverter.exe`. No setup is required.
+
+The [latest release](https://github.com/rusty-win-tools/VideoConverter/releases/latest) includes standalone executables and checksums.
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+
+Use Windows 10 or 11 with Windows media features and a graphics driver that supports OpenGL. Windows N editions may need the Media Feature Pack. Codecs must be available on the machine; the app does not download FFmpeg or install codecs.
+
+## Convert a batch
+
+1. Drop local video files onto the window or choose **Add files** (`Ctrl+O`). The queue accepts up to 128 MP4, M4V, MOV, WMV, AVI, MKV, WebM, 3GP or M2TS files. A recognized extension does not guarantee an installed decoder.
+2. Select a row and open **Details** (`Ctrl+I`) to inspect the source. The still preview samples the video about a quarter of the way through. Some files have metadata but no available preview.
+3. Choose an output profile. For video, choose a maximum frame size, adjust the target bitrate in kb/s and decide whether to keep sound. Changing the size selects a suggested bitrate. The audio-only profiles require a source with an audio track.
+4. Leave **Save to** set to **Beside each original** or choose a writable local folder (`Ctrl+D`). Press **Convert** (`Ctrl+Enter`) to apply those settings to all unsaved rows.
+5. Watch the per-file status and overall progress. Open **Show file** or **Saved files** to locate the new copies or copy a path. A failure does not stop the rest of the batch. Open **Details**, adjust the settings and retry. Already saved rows are skipped; once all succeed, **Convert again** makes a new set.
+
+| Profile | Output |
+| --- | --- |
+| MP4 | H.264 video, optional stereo AAC at 48 kHz |
+| WMV | Windows Media Video, optional Windows Media Audio |
+| M4A | AAC soundtrack only, stereo at 48 kHz |
+| MP3 | MP3 soundtrack only, stereo at 44.1 kHz |
+
+Video fits within 640 × 360, 1280 × 720 or 1920 × 1080, with the box turned for portrait footage. The converter preserves aspect ratio, rounds to even dimensions and targets at most 30 fps without upscaling. Available AAC and MP3 target rates are 96, 128 and 192 kb/s. Rates are encoder targets, not fixed file sizes.
+
+### Shortcuts and safe saving
+
+- `Ctrl+Up` / `Ctrl+Down` select a row. `Delete` removes a focused row; **Clear queue** and **Clear list** do not delete files.
+- `Esc` closes details or cancels the batch. Closing during a conversion also requests cancellation. Windows may take a moment to stop. Completed copies remain available.
+- `Tab` / `Shift+Tab` move focus. `Ctrl+B` toggles the sidebar. Use the theme control at its bottom to switch between light and dark.
+
+Conversion uses a staging file in the destination. The app reopens the result to check playback duration and the requested track type before publishing it. `Trip.mov` becomes `Trip - converted.mp4`, then `Trip - converted (2).mp4` if the first name exists. Allow enough free space for your new files.
+
+## Compatibility and privacy
+
+Windows must be able to decode the source streams and encode the chosen profile. For a profile error, try MP4 at HD with a lower bitrate. For a codec error, check Windows media features and the source codecs; for example, some HEVC files need additional decoder support. Protected content, remote URLs, network shares and audio-only inputs are not supported.
+
+Conversion is a new encode, not a lossless remux. Expect one primary video and at most one soundtrack. Extra tracks, subtitles, HDR, chapters, orientation tags and metadata may not carry over. Very short clips or files with mismatched stream lengths may fail duration checks. Keep your original.
+
+The app processes one file at a time offline. It does not upload videos, use web conversion services or save the queue, thumbnails or export history between sessions. Appearance and a session lock live under `%LOCALAPPDATA%\Rusty\VideoConverter`. Windows file dialogs, clipboard history and any sync software for folders you choose operate independently.
+
+## Build and test
+
+Use current stable Rust with the Windows MSVC target, Visual Studio C++ Build Tools and the Windows SDK (including `rc.exe`). For ARM64, install the matching Rust target and MSVC tools. Run these commands in a developer PowerShell in this repository:
+
+```powershell
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+.\release.ps1
+```
+
+Use `.\release.ps1 -Architecture x64` or `.\release.ps1 -Architecture arm64` to target a specific architecture. The native executable and portable ZIP go in `dist`. The Windows integration tests generate a color clip with a synthetic tone, transcode it to all four formats and reopen the results. Running those tests requires the corresponding Windows media codecs.
+
+### Build the Windows installer
+
+From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+
+```powershell
+.\release.ps1 -Architecture x64
+.\installer\build.ps1 -Architecture x64
+```
+
+Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
+in a temporary folder and checks the packaged executable against the ZIP before writing
+the MSI to `dist`.

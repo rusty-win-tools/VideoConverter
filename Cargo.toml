@@ -1,0 +1,27 @@
+[package]
+name = "videoconverter"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.rusty]
+app = "VideoConverter"
+
+[dependencies]
+anyhow = "1"
+pulse_ui = { path = "ui" }
+rfd = "0.15"
+tempfile = "3.27"
+windows = { version = "0.62", features = [
+    "Graphics_Imaging", "Media_Editing", "Media_MediaProperties", "Media_Transcoding",
+    "Storage_Streams", "UI", "Win32_System_WinRT",
+] }
+windows-future = "0.3"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 2
+strip = true
