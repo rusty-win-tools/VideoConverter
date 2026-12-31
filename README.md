@@ -6,7 +6,7 @@ Convert local videos or extract their soundtracks using the Windows Media Transc
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `VideoConverter.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/VideoConverter/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\VideoConverter-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 Use Windows 10 or 11 with Windows media features and a graphics driver that supports OpenGL. Windows N editions may need the Media Feature Pack. Codecs must be available on the machine; the app does not download FFmpeg or install codecs.
 
@@ -53,6 +55,25 @@ Windows must be able to decode the source streams and encode the chosen profile.
 Conversion is a new encode, not a lossless remux. Expect one primary video and at most one soundtrack. Extra tracks, subtitles, HDR, chapters, orientation tags and metadata may not carry over. Very short clips or files with mismatched stream lengths may fail duration checks. Keep your original.
 
 The app processes one file at a time offline. It does not upload videos, use web conversion services or save the queue, thumbnails or export history between sessions. Appearance and a session lock live under `%LOCALAPPDATA%\Rusty\VideoConverter`. Windows file dialogs, clipboard history and any sync software for folders you choose operate independently.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
+
+From Hub or a shortcut, `VideoConverter.exe --handoff "C:\Example\input"` routes local
+paths through the same import flow at startup. Use supported input types only.
 
 ## Build and test
 
