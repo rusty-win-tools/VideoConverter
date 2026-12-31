@@ -6,7 +6,7 @@ Convert local videos or extract their soundtracks using the Windows Media Transc
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `VideoConverter.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/VideoConverter/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\VideoConverter-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 Use Windows 10 or 11 with Windows media features and a graphics driver that supports OpenGL. Windows N editions may need the Media Feature Pack. Codecs must be available on the machine; the app does not download FFmpeg or install codecs.
 
