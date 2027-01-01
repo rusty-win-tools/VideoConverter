@@ -15,8 +15,9 @@ public sealed partial class MainWindow
     private sealed class Conversion(string path)
     {
         public string Source { get; } = path;
-        public TextBlock Summary { get; } = Caption("Reading media…");
-        public TextBlock State { get; } = new() { TextWrapping = TextWrapping.Wrap };
+        public string Duration { get; set; } = "";
+        public string Size { get; set; } = "";
+        public TextBlock State { get; } = Note("Reading media…");
         public string? Output { get; set; }
         public string? Frame { get; set; }
         public string? Description { get; set; }
@@ -31,24 +32,61 @@ public sealed partial class MainWindow
     private static ComboBox Selector(string title, string[] options, int index = 0) =>
         new() { Header = title, ItemsSource = options, SelectedIndex = index, HorizontalAlignment = HorizontalAlignment.Stretch };
 
+    private static TextBlock Note(string text)
+    {
+        var note = Caption(text);
+        note.TextWrapping = TextWrapping.Wrap;
+        note.TextTrimming = TextTrimming.None;
+        return note;
+    }
+
+    private static Grid SourceLine(string name, string duration, string size, bool heading = false) =>
+        RustyUi.Cells((RustyUi.Cell(name, muted: heading), 2.2),
+            (RustyUi.Cell(duration, numeric: true, muted: heading), 1.1),
+            (RustyUi.Cell(size, numeric: true, muted: heading), 1.25));
+
+    private static Grid CopyLine(string name, string size, bool heading = false) =>
+        RustyUi.Cells((RustyUi.Cell(name, muted: heading), 3.5),
+            (RustyUi.Cell(size, numeric: true, muted: heading), 1));
+
+    private static ListView FileList(string name, Grid headings, ListViewSelectionMode mode)
+    {
+        var header = RustyUi.Inset(headings);
+        header.Padding = new Thickness(12, 5, 14, 5);
+        var list = new ListView
+        {
+            SelectionMode = mode, ItemContainerStyle = StyleFor("ResultItem"), Header = header,
+            Visibility = Visibility.Collapsed
+        };
+        AutomationProperties.SetName(list, name);
+        return list;
+    }
+
     private void BuildPages()
     {
         var queue = new List<Conversion>();
-        var rows = new ListView { MaxHeight = 276, SelectionMode = ListViewSelectionMode.Single };
-        var saved = new ListView { SelectionMode = ListViewSelectionMode.None };
-        AutomationProperties.SetName(rows, "Video queue");
-        AutomationProperties.SetName(saved, "Saved copies, newest first");
-        var empty = Caption("Drop local videos or choose Add videos to inspect them. Originals are never replaced.");
-        empty.TextWrapping = TextWrapping.Wrap;
-        var savedEmpty = Caption("Verified copies will appear here during this session.");
+        var rows = FileList("Video queue", SourceLine("File", "Duration", "Size", true), ListViewSelectionMode.Single);
+        rows.MaxHeight = 320;
+        var saved = FileList("Saved copies, newest first", CopyLine("Newest first", "Size", true), ListViewSelectionMode.None);
+        var empty = RustyUi.Empty("\uE714", "Drop videos here",
+            "Or choose Add videos (Ctrl+O) to check the files and see a sample frame. Originals stay unchanged.");
+        empty.Style = StyleFor("Inset");
+        var savedEmpty = RustyUi.Empty("\uE8B7", "No saved copies yet",
+            "Convert a video or extract audio. Verified copies from this session will appear here.");
+        var savedPanel = Card(saved);
+        savedPanel.Visibility = Visibility.Collapsed;
         var count = Heading("Source videos");
-        var still = new Image { Height = 112, MaxWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        var still = new Image { Height = 126, MaxWidth = 224 };
         AutomationProperties.SetName(still, "Selected video thumbnail");
         var source = new TextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
-        var metadata = Caption("");
-        metadata.TextWrapping = TextWrapping.Wrap;
-        var selectedCopy = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var detail = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed, Children = { still, source, metadata, selectedCopy } };
+        var metadata = Note("");
+        var selectedCopy = RustyUi.Toolbar();
+        var sourceInfo = new StackPanel { Spacing = 6, Children = { source, metadata, selectedCopy } };
+        var noFrame = Note("No sample frame available.");
+        noFrame.VerticalAlignment = VerticalAlignment.Center;
+        var sample = new Grid { Children = { still, noFrame } };
+        var detail = Card(RustyUi.Pair(sample, sourceInfo, 398, .75));
+        detail.Visibility = Visibility.Collapsed;
         var profile = Selector("Output format", ["MP4 · H.264", "WMV · Windows Media", "M4A · AAC audio", "MP3 · Audio only"]);
         var size = Selector("Maximum frame", ["Compact · 640 × 360", "HD · 1280 × 720", "Full HD · 1920 × 1080"], 2);
         var bitrate = new NumberBox
@@ -57,14 +95,14 @@ public sealed partial class MainWindow
             SmallChange = 250, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
         };
         var audio = Selector("Audio bitrate", ["96 kb/s", "128 kb/s", "192 kb/s"], 1);
+        var videoOptions = RustyUi.Pair(size, bitrate, 412, 1.35);
         var sound = new CheckBox { Content = "Keep sound when available", IsChecked = true };
-        var hint = Caption("");
-        hint.TextWrapping = TextWrapping.Wrap;
+        var hint = Note("");
         var destination = new TextBlock { Text = "Beside each original", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         var progress = new ProgressBar { Maximum = 100, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(progress, "Batch progress");
-        var status = Caption("Only new copies are saved, with a numbered suffix if needed.");
-        status.TextWrapping = TextWrapping.Wrap;
+        var status = Note("New copies are numbered if the name is already taken.");
+        AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         bool busy = false, stopping = false;
         string? folder = null;
         CanClosePreviewAsync = async () =>
@@ -82,22 +120,28 @@ public sealed partial class MainWindow
             await CallAsync(new { op = "cancel" });
         }
         var cancel = ActionButton("Cancel", StopAsync);
+        ToolTipService.SetToolTip(cancel, "Stop the batch (Esc)");
         cancel.Visibility = Visibility.Collapsed;
         Button? convert = null;
+        var queueTools = RustyUi.Toolbar();
 
         void RefreshQueue()
         {
             count.Text = $"Source videos · {queue.Count} / 128";
-            empty.Visibility = queue.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            rows.Visibility = queue.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            empty.Visibility = ShowIf(queue.Count == 0);
+            rows.Visibility = queueTools.Visibility = ShowIf(queue.Count > 0);
             if (convert != null)
+            {
+                convert.IsEnabled = queue.Count > 0 && !busy;
                 convert.Content = queue.Count > 0 && queue.All(item => item.Output != null) ? "Convert again" : "Convert";
+            }
+            if (queue.Count == 0) detail.Visibility = Visibility.Collapsed;
         }
 
         void RefreshProfile()
         {
             bool video = profile.SelectedIndex < 2;
-            sound.Visibility = size.Visibility = bitrate.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+            sound.Visibility = videoOptions.Visibility = ShowIf(video);
             audio.Visibility = !video || profile.SelectedIndex == 0 && sound.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             hint.Text = video
                 ? "Fits without upscaling. Portrait orientation and aspect ratio are respected. Up to 30 fps."
@@ -108,7 +152,7 @@ public sealed partial class MainWindow
         sound.Click += (_, _) => RefreshProfile();
         RefreshProfile();
 
-        void SavedActions(StackPanel bar, string output)
+        void SavedActions(Panel bar, string output)
         {
             bar.Children.Add(ActionButton("Show file", async () =>
             {
@@ -135,6 +179,7 @@ public sealed partial class MainWindow
             if (rows.SelectedIndex < 0 || rows.SelectedIndex >= queue.Count) return;
             var item = queue[rows.SelectedIndex];
             detail.Visibility = Visibility.Visible;
+            noFrame.Visibility = ShowIf(item.Frame == null);
             source.Text = item.Source;
             metadata.Text = item.Description ?? item.State.Text;
             if (item.Output != null) SavedActions(selectedCopy, item.Output);
@@ -152,7 +197,7 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
             {
-                if (source.Text == item.Source) source.Text += "\nNo thumbnail available.";
+                if (source.Text == item.Source) noFrame.Visibility = Visibility.Visible;
             }
         }
         rows.SelectionChanged += async (_, _) => await GuardAsync(ShowSelectedAsync);
@@ -173,6 +218,7 @@ public sealed partial class MainWindow
             if (busy) throw new InvalidOperationException("Finish or cancel the current batch before adding more videos.");
             busy = true;
             stopping = false;
+            RefreshQueue();
             progress.IsIndeterminate = true;
             cancel.Visibility = progress.Visibility = Visibility.Visible;
             try
@@ -203,11 +249,12 @@ public sealed partial class MainWindow
                         var duration = TimeSpan.FromTicks(info.GetProperty("ticks").GetInt64());
                         var video = info.GetProperty("video").GetString();
                         var codec = info.GetProperty("audio").GetString() ?? "No audio";
-                        item.Summary.Text = $"{(int)duration.TotalHours:00}:{duration:mm\\:ss} · {info.GetProperty("width")} × {info.GetProperty("height")} · {MediaSize(info)}";
-                        item.State.Text = $"{video} · {codec} · {info.GetProperty("fps").GetDouble():0.##} fps";
+                        item.Duration = $"{(int)duration.TotalHours:00}:{duration:mm\\:ss}";
+                        item.Size = MediaSize(info);
+                        item.State.Text = $"{info.GetProperty("width")} × {info.GetProperty("height")} · {video} · {codec} · {info.GetProperty("fps").GetDouble():0.##} fps";
                         item.Frame = info.GetProperty("frame").GetString();
-                        item.Description = $"{item.Summary.Text}\n{item.State.Text}" +
-                            (item.Frame == null ? "\nNo sample frame available." : "\nSample at 25%.");
+                        item.Description = $"{item.Duration} · {item.Size}\n{item.State.Text}" +
+                            (item.Frame == null ? "" : "\nSample at 25%.");
                     }
                     catch (PreviewException ex)
                     {
@@ -220,14 +267,14 @@ public sealed partial class MainWindow
                 foreach (var item in staged)
                 {
                     queue.Add(item);
-                    var name = new TextBlock { Text = Path.GetFileName(item.Source), TextTrimming = TextTrimming.CharacterEllipsis };
-                    rows.Items.Add(new StackPanel
+                    var entry = new StackPanel
                     {
-                        Margin = new Thickness(0, 6, 0, 6), Spacing = 3,
-                        Children = { name, item.Summary, item.State }
-                    });
+                        Margin = new Thickness(0, 5, 0, 5), Spacing = 3,
+                        Children = { SourceLine(Path.GetFileName(item.Source), item.Duration, item.Size), item.State }
+                    };
+                    ToolTipService.SetToolTip(entry, item.Source);
+                    rows.Items.Add(entry);
                 }
-                RefreshQueue();
                 if (staged.Count > 0) rows.SelectedIndex = first;
                 status.Text = $"{staged.Count} added · {paths.Length - staged.Count} duplicates. Choose Convert when ready.";
             }
@@ -236,6 +283,7 @@ public sealed partial class MainWindow
             {
                 cancel.Visibility = progress.Visibility = Visibility.Collapsed;
                 progress.IsIndeterminate = busy = false;
+                RefreshQueue();
             }
         }
         ReceivePathsAsync = InspectAsync;
@@ -259,6 +307,7 @@ public sealed partial class MainWindow
         };
 
         var add = ActionButton("Add videos", AddAsync, true);
+        ToolTipService.SetToolTip(add, "Add local videos (Ctrl+O)");
         void RemoveSelected()
         {
             if (!busy && rows.SelectedIndex is int i && i >= 0 && i < queue.Count)
@@ -287,6 +336,7 @@ public sealed partial class MainWindow
                 queue.Clear();
                 rows.Items.Clear();
                 RefreshQueue();
+                status.Text = "Queue cleared. Source videos and saved files are unchanged.";
             }
             return Task.CompletedTask;
         });
@@ -299,6 +349,7 @@ public sealed partial class MainWindow
             }
         }
         var choose = ActionButton("Choose folder", ChooseAsync);
+        ToolTipService.SetToolTip(choose, "Choose a destination (Ctrl+D)");
         var reset = ActionButton("Reset", () =>
         {
             if (!busy)
@@ -326,6 +377,7 @@ public sealed partial class MainWindow
             selectedCopy.Children.Clear();
             busy = true;
             stopping = false;
+            RefreshQueue();
             cancel.Visibility = progress.Visibility = Visibility.Visible;
             progress.Value = 0;
             int done = 0, failed = 0;
@@ -364,9 +416,11 @@ public sealed partial class MainWindow
                         row.State.Text = $"Saved · {Path.GetFileName(row.Output)}";
                         done++;
                         savedEmpty.Visibility = Visibility.Collapsed;
-                        var copy = new TextBlock { Text = output, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-                        var properties = Caption($"{result.GetProperty("details")} · {MediaSize(result)}");
-                        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                        savedPanel.Visibility = saved.Visibility = Visibility.Visible;
+                        var copy = Note(output);
+                        copy.IsTextSelectionEnabled = true;
+                        var properties = Note(result.GetProperty("details").ToString());
+                        var actions = RustyUi.Toolbar();
                         SavedActions(actions, output);
                         if (rows.SelectedIndex == queue.IndexOf(row))
                         {
@@ -375,7 +429,8 @@ public sealed partial class MainWindow
                         }
                         saved.Items.Insert(0, new StackPanel { Spacing = 5, Margin = new Thickness(0, 8, 0, 8), Children =
                         {
-                            copy, properties, actions
+                            CopyLine(Path.GetFileName(output), MediaSize(result)), properties,
+                            RustyUi.Pair(copy, actions, 620, 1.6)
                         } });
                         if (saved.Items.Count > 512) saved.Items.RemoveAt(512);
                     }
@@ -397,6 +452,7 @@ public sealed partial class MainWindow
             }
         }
         convert = ActionButton("Convert", ConvertAsync, true);
+        ToolTipService.SetToolTip(convert, "Convert unsaved videos (Ctrl+Enter)");
         void SelectRow(int offset)
         {
             if (queue.Count == 0) return;
@@ -424,59 +480,55 @@ public sealed partial class MainWindow
             if (busy) await GuardAsync(StopAsync);
             else rows.SelectedIndex = -1;
         });
+        ToolTipService.SetToolTip(remove, "Remove the selected video from the queue (Delete)");
+        ToolTipService.SetToolTip(clear, "Clear this queue without deleting files");
+        queueTools.Children.Add(remove);
+        queueTools.Children.Add(clear);
         var batch = Card(new StackPanel
         {
             Spacing = 10, Children =
             {
-                count, empty, rows,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { remove, clear } },
-                detail
+                RustyUi.Toolbar(count, queueTools), empty, rows
             }
         });
-        var options = Card(new StackPanel
+        var inputs = new StackPanel { Spacing = 12, Children = { batch, detail } };
+        var encoding = Card(new StackPanel
         {
             Spacing = 10, Children =
             {
-                Heading("Encoding"), profile, size, bitrate, sound, audio, hint, Heading("Save to"), destination,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { choose, reset } }
+                Heading("Encoding"), profile, videoOptions,
+                sound, audio, hint
             }
         });
-        var panels = new Grid { ColumnSpacing = 14, RowSpacing = 14 };
-        panels.ColumnDefinitions.Add(new ColumnDefinition());
-        panels.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        panels.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        panels.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        panels.Children.Add(batch);
-        panels.Children.Add(options);
-        panels.SizeChanged += (_, e) =>
+        var outputFolder = Card(new StackPanel
         {
-            bool wide = e.NewSize.Width >= 700;
-            Grid.SetColumn(options, wide ? 1 : 0);
-            Grid.SetRow(options, wide ? 0 : 1);
-            options.Width = wide ? 296 : double.NaN;
+            Spacing = 8, Children = { Heading("Save to"), destination, RustyUi.Toolbar(choose, reset) }
+        });
+        var options = new StackPanel { Spacing = 12, Children = { encoding, outputFolder } };
+        var panels = RustyUi.Pair(inputs, options, 790, 1.36);
+        panels.Padding = new Thickness(0, 0, 6, 2);
+        var feedback = new StackPanel
+        {
+            Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Children = { status, progress }
         };
-        var footer = Card(new StackPanel
-        {
-            Spacing = 8, Children =
-            {
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { convert, cancel } },
-                progress, status
-            }
-        });
+        var footer = Card(Row(new Grid(), feedback, RustyUi.Toolbar(cancel, convert)));
+        footer.Padding = new Thickness(8, 10, 14, 10);
         var layout = new Grid { RowSpacing = 12 };
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(footer, 1);
         layout.Children.Add(new ScrollViewer { Content = panels, HorizontalScrollMode = ScrollMode.Disabled });
         layout.Children.Add(footer);
+        layout.SizeChanged += (_, args) => rows.MaxHeight = Math.Clamp(args.NewSize.Height - 336, 206, 850);
         RefreshQueue();
         AddPage("Convert videos", "\uE714", layout, commands: add);
         var history = new Grid();
         history.Children.Add(savedEmpty);
-        history.Children.Add(saved);
-        AddPage("Saved files", "\uE8B7", Card(history), commands: ActionButton("Clear list", () =>
+        history.Children.Add(savedPanel);
+        AddPage("Saved files", "\uE8B7", history, commands: ActionButton("Clear list", () =>
         {
             saved.Items.Clear();
+            savedPanel.Visibility = Visibility.Collapsed;
             savedEmpty.Visibility = Visibility.Visible;
             return Task.CompletedTask;
         }));

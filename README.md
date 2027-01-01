@@ -1,5 +1,10 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Video Converter: Transcode video for playback and sharing"></p>
 <h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Video Converter</h1>
+<p align="center">
+  <a href="https://github.com/rusty-win-tools/VideoConverter/actions/workflows/windows.yml"><img src="https://github.com/rusty-win-tools/VideoConverter/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows CI and release"></a>
+  <a href="https://github.com/rusty-win-tools/VideoConverter/actions/workflows/security.yml"><img src="https://github.com/rusty-win-tools/VideoConverter/actions/workflows/security.yml/badge.svg?branch=main" alt="Repository security"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 <p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#convert-a-batch">Convert a batch</a> &middot; <a href="#compatibility-and-privacy">Privacy</a> &middot; <a href="#build-and-test">Build</a> &middot; <a href="https://github.com/rusty-win-tools/VideoConverter/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
 Convert local videos or extract their soundtracks using the Windows Media Transcoder. Check a source frame, codecs, dimensions, duration and size in the queue, then save new copies without replacing your originals.
@@ -14,12 +19,12 @@ Choose the download that matches **Settings > System > About > System type**. No
 | Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/VideoConverter-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/VideoConverter-windows-arm64.zip) |
 
 - **Installer:** Close the app before updating. Run the MSI, then open **Rusty Video Converter** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
-- **Portable:** Extract the ZIP to a folder and run `VideoConverter.exe`. No setup is required.
+- **Portable:** Extract the **entire ZIP** into a new folder and run `VideoConverter.exe`. Keep `rusty-videoconverter-engine.exe`, the runtime, resources and subfolders together.
 
-The [latest release](https://github.com/rusty-win-tools/VideoConverter/releases/latest) includes standalone executables and checksums.
-To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
-`Get-FileHash .\VideoConverter-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
-Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
+Both formats contain the WinUI 3 app, its local Rust engine, .NET and the Windows App SDK.
+`VideoConverter.exe` alone is not a portable copy. To check the download in PowerShell, run
+`Get-FileHash .\VideoConverter-windows-x64.msi -Algorithm SHA256`, replacing the filename with your MSI or ZIP.
+Compare the hash with the entry in [SHA256SUMS.txt](https://github.com/rusty-win-tools/VideoConverter/releases/latest/download/SHA256SUMS.txt) from the same release.
 
 Use Windows 10 or 11 with Windows media features and a graphics driver that supports OpenGL. Windows N editions may need the Media Feature Pack. Codecs must be available on the machine; the app does not download FFmpeg or install codecs.
 
@@ -54,7 +59,7 @@ Windows must be able to decode the source streams and encode the chosen profile.
 
 Conversion is a new encode, not a lossless remux. Expect one primary video and at most one soundtrack. Extra tracks, subtitles, HDR, chapters, orientation tags and metadata may not carry over. Very short clips or files with mismatched stream lengths may fail duration checks. Keep your original.
 
-The app processes one file at a time offline. It does not upload videos, use web conversion services or save the queue, thumbnails or export history between sessions. Appearance and a session lock live under `%LOCALAPPDATA%\Rusty\VideoConverter`. Windows file dialogs, clipboard history and any sync software for folders you choose operate independently.
+The app processes one file at a time offline. It does not upload videos, use web conversion services or save the queue, thumbnails or export history between sessions. Appearance and a session lock live under `%LOCALAPPDATA%\Rusty\VideoConverter.WinUI`. Windows file dialogs, clipboard history and any sync software for folders you choose operate independently.
 
 ## Worksets and offline guide
 
@@ -75,22 +80,28 @@ Removing a workset never removes source files.
 From Hub or a shortcut, `VideoConverter.exe --handoff "C:\Example\input"` routes local
 paths through the same import flow at startup. Use supported input types only.
 
-## WinUI 3 preview
+## WinUI 3 and local builds
 
-The optional WinUI 3 interface uses a local Rust engine. It stores its own settings
-and Worksets under `%LOCALAPPDATA%\Rusty\VideoConverter.WinUI`. The release downloads
-still use the original interface; some features and shortcuts differ.
+The Windows downloads use WinUI 3 and a local Rust engine. Settings and
+Worksets live in `%LOCALAPPDATA%\Rusty\VideoConverter.WinUI`, separate from the classic app.
 
-From the repository root, with the .NET 10 SDK, Windows App Runtime 2, stable Rust
+For a framework-dependent build, use the .NET 10 SDK, Windows App Runtime 2, stable Rust
 for MSVC, Visual C++ tools and the Windows SDK:
 
 ```powershell
-dotnet build .\winui\RustyVideoConverter.csproj -c Release -r win-x64
+dotnet build .\winui\RustyVideoConverter.csproj -c Release -r win-x64 -p:Platform=x64
 cargo test --locked --release --manifest-path .\winui\engine\Cargo.toml
 ```
 
-Open `RustyVideoConverter.exe` in the build output. Keep `rusty-videoconverter-engine.exe` and
+Open `VideoConverter.exe` in the build output. Keep `rusty-videoconverter-engine.exe` and
 the other output files beside it. Press **Ctrl+Alt+J** for Worksets and help.
+
+For a self-contained build, run `.\release.ps1` from the repository root.
+It checks the Rust engine, publishes the WinUI project and verifies the ZIP
+under `dist`. The root Cargo project also contains the classic interface.
+GitHub Actions builds x64 and ARM64, checks the installers against the ZIPs,
+and publishes both formats and checksums only for the current approved PR
+merge on `main`.
 
 ## Build and test
 
@@ -102,11 +113,11 @@ cargo clippy --locked --all-targets -- -D warnings
 .\release.ps1
 ```
 
-Use `.\release.ps1 -Architecture x64` or `.\release.ps1 -Architecture arm64` to target a specific architecture. The native executable and portable ZIP go in `dist`. The Windows integration tests generate a color clip with a synthetic tone, transcode it to all four formats and reopen the results. Running those tests requires the corresponding Windows media codecs.
+Use `.\release.ps1 -Architecture x64` or `.\release.ps1 -Architecture arm64` to target a specific architecture. The self-contained WinUI ZIP goes in `dist`. The Windows integration tests generate a color clip with a synthetic tone, transcode it to all four formats and reopen the results. Running those tests requires the corresponding Windows media codecs.
 
 ### Build the Windows installer
 
-From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+From the repository root in PowerShell 7.3 or later, with the .NET 10 SDK:
 
 ```powershell
 .\release.ps1 -Architecture x64
@@ -114,5 +125,5 @@ From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newe
 ```
 
 Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
-in a temporary folder and checks the packaged executable against the ZIP before writing
+in a temporary folder and checks every installed file against the ZIP before writing
 the MSI to `dist`.
